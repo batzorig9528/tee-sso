@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -rnE \"[Rr]ole[^A-Za-z=:\\(.]|[Rr]ole$\" src/app src/components)",
+      "Bash(grep -v \"^.*//\")"
+    ]
+  }
+}

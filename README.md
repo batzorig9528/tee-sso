@@ -2,7 +2,7 @@
 
 > `tee.education` экосистемийн нэгдсэн нэвтрэлт, хэрэглэгчийн удирдлага, динамик үйлчилгээний бүртгэл, эрхийн удирдлагын платформ.
 
-**Төлөв:** Architecture / development specification (v0.1). Энэ нь хөгжүүлэлт эхлүүлэх README; ажиллаж буй код, бэлэн deployment биш. Домэйнууд, Moodle-ийн хувилбар болон одоогийн инфраструктур баталгаажаагүй. Доорх домэйн, технологи, хугацаа болон API нь санал болгож буй шийдэл.
+**Төлөв:** v0.2 — **нэг monolithic SSO web** (Next.js + Sequelize) хэлбэрээр хэрэгжиж эхэлсэн: Phase 1–4-ийн үндсэн хэсэг ажиллаж, local дээр бодит Keycloak + PostgreSQL-тэй E2E тест давсан. Moodle (Phase 5), SDK (Phase 6), MFA/monitoring (Phase 7) хийгдээгүй. Домэйнууд, Moodle-ийн хувилбар болон production инфраструктур баталгаажаагүй. Хэрэгжилтийн дэлгэрэнгүйг [§13.1](#131-хэрэгжилтийн-төлөв-v02)-ээс харна уу.
 
 ## 1. Зорилго
 
@@ -22,34 +22,32 @@ Moodle-ийн сургалтын агуулга, шалгалт, төлбөри�
 
 ```mermaid
 flowchart TD
-    U[Browser / Mobile] --> P[TEE Portal]
-    U --> A[Admin Backoffice]
-    U --> M[Moodle]
-    U --> X[Other registered apps]
-    P -->|OIDC| I[Keycloak Identity Provider]
-    A -->|OIDC| I
-    M -->|OAuth 2 / OIDC| I
-    X -->|OIDC| I
-    P -->|API| B[Platform API]
-    A -->|API| B
-    X -->|Access policy API| B
-    B --> D[(Platform PostgreSQL)]
+    U[Browser] --> W
+    subgraph W[TEE SSO Web — нэг Next.js monolith]
+      P[Portal /]
+      A[Admin /admin]
+      AC[Account /account]
+      API[Platform API /api/v1]
+      Q[Outbox worker in-process]
+    end
+    M[Moodle] -->|OAuth 2 / OIDC| I[Keycloak Identity Provider]
+    X[Other registered apps] -->|OIDC| I
+    X -->|Bearer: /api/v1/internal/access/check, /me| API
+    W -->|OIDC Code + PKCE| I
+    W -->|Sequelize| D[(Platform PostgreSQL)]
     I --> K[(Identity PostgreSQL)]
-    B -->|Restricted Admin API| I
-    B --> R[(Redis)]
-    B --> Q[Outbox / Worker]
-    Q -->|Web Service / Connector| M
-    Q -->|Signed events| X
+    Q -->|Restricted Admin REST| I
+    Q -->|Signed webhooks| X
 ```
 
-Keycloak нь authentication, credential, MFA, identity session, OIDC token болон client-ийг удирдана. Platform API нь байгууллага, бизнесийн RBAC, service каталог, access policy, audit болон integration-ийг удирдана. Moodle нь өөрийн сургалтын өгөгдөл, course context role, local session-ийг хариуцна.
+Keycloak нь authentication, credential, MFA, identity session, OIDC token болон client-ийг удирдана. **SSO Web** (нэг deployable) нь portal, admin backoffice, account хуудас, гадагш нээлттэй Platform API (`/api/v1`) болон outbox worker-ийг нэг процесст агуулна: байгууллага, бизнесийн RBAC, service каталог, access policy, audit, integration. Moodle нь өөрийн сургалтын өгөгдөл, course context role, local session-ийг хариуцна.
 
 | Домэйн (санал) | Үүрэг |
 |---|---|
 | `tee.education` | Нэгдсэн service portal |
 | `sso.tee.education` | Keycloak / branded login |
 | `admin.tee.education` | Admin Backoffice |
-| `account.tee.education` | Profile, security, sessions |
+| `account.tee.education` | ., security, sessions |
 | `api.tee.education` | Platform REST API |
 | `lms.tee.education` | Moodle (бодит домэйнд тааруулна) |
 | `exam.tee.education` | Шалгалтын service (ирээдүйд) |
@@ -61,60 +59,52 @@ SSO-д бүртгүүлээгүй service нь нийтийн эсвэл дот�
 
 | Layer | Technology |
 |---|---|
-| Monorepo | pnpm + Turborepo |
-| Portal / Admin / Account | Next.js, TypeScript |
-| Platform API | NestJS, REST, OpenAPI |
-| Identity provider | Keycloak, OIDC Authorization Code Flow |
-| Database | PostgreSQL (identity болон platform тусдаа DB/credentials) |
-| ORM | Prisma (platform DB only) |
-| Session/cache | Redis (шаардлагатай үед) |
-| Background processing | PostgreSQL transactional outbox + worker; RabbitMQ optional |
-| UI | Tailwind CSS, shadcn/ui |
-| Deployment | Docker Compose (dev), Nginx/Traefik, HTTPS |
-| Testing | Unit, integration, Playwright E2E |
+| Application | **Нэг monolithic Next.js 16 app** (App Router, TypeScript, React 19) — portal, admin, account, `/api/v1` |
+| Package manager | pnpm (workspace/Turborepo байхгүй) |
+| Platform API | Next.js Route Handlers (`src/app/api/v1`), REST, zod validation |
+| Identity provider | Keycloak 26, OIDC Authorization Code Flow + PKCE (`openid-client`), JWT validation (`jose`) |
+| Database | PostgreSQL 17 (identity болон platform тусдаа instance/credentials) |
+| ORM | **Sequelize 6** + Umzug migrations (platform DB only) |
+| Session | Server-side session (`web_sessions` хүснэгт, AES-256-GCM-ээр шифрлэсэн token); Redis шаардлагагүй |
+| Background processing | PostgreSQL transactional outbox + in-process worker (`instrumentation.ts`, `FOR UPDATE SKIP LOCKED`) |
+| UI | Tailwind CSS 4, shadcn/ui загварын компонент, lucide-react, Noto Sans; TEE брэнд (`#F4B400`, `#4285F4`, `#0F9D38`, `#EA4335`) |
+| Deployment | Docker Compose (dev infra), Nginx/Traefik, HTTPS |
+| Testing | Vitest (unit), Playwright E2E (бодит Keycloak + Postgres) |
 
-MVP-г modular monolith API + worker байдлаар эхлүүлнэ. Module бүрийг шууд тусдаа microservice болгохгүй. Ачаалал, deployment independence шаардлагатай болсон үед салгана. Identity protocol-ийг гараар хэрэгжүүлэхгүй.
+MVP-г **нэг modular monolith** байдлаар эхлүүлнэ: UI, API, worker нэг кодбаазад, нэг deploy. Module хил хязгаар нь `src/server/services/*` дотор; ачаалал, deployment independence шаардлагатай болсон үед API эсвэл worker-ийг салгана (worker-ийг `WORKER_ENABLED=false`-аар унтрааж тусад нь ажиллуулж болно). Identity protocol-ийг гараар хэрэгжүүлэхгүй.
 
 ## 4. Repository structure
 
 ```text
-tee-education/
-├── apps/
-│   ├── portal/                  # User service launcher
-│   ├── admin/                   # Backoffice
-│   ├── account/                 # Account UI (optional separate app)
-│   ├── api/
-│   │   └── src/modules/
-│   │       ├── identity/
-│   │       ├── users/
-│   │       ├── organizations/
-│   │       ├── services/
-│   │       ├── access-control/
-│   │       ├── sessions/
-│   │       ├── audit/
-│   │       └── integrations/moodle/
-│   └── worker/
-├── packages/
-│   ├── sso-sdk/
-│   ├── auth-middleware/
-│   ├── database/                # Prisma schema and migrations
-│   ├── permissions/
-│   ├── contracts/               # DTOs, event schemas
-│   ├── ui/
-│   └── config/
-├── infrastructure/
-│   ├── keycloak/                # Realm configuration, login theme
-│   ├── proxy/
-│   └── docker/
-├── docs/
-│   ├── architecture.md
-│   ├── service-integration.md
-│   ├── moodle.md
-│   └── security.md
+tee-sso/
+├── src/
+│   ├── app/                         # Next.js App Router
+│   │   ├── page.tsx                 # Portal: эрхтэй ACTIVE service-үүд (dynamic)
+│   │   ├── account/                 # Profile, байгууллага/эрх, сессүүд
+│   │   ├── admin/                   # Backoffice: dashboard, users, organizations,
+│   │   │                            #   roles (permission matrix), services, audit
+│   │   ├── auth/                    # login, callback, logout, backchannel-logout
+│   │   └── api/v1/                  # Platform REST API (гадагш нээлттэй)
+│   ├── server/
+│   │   ├── db/                      # Sequelize models, Umzug migrations, seed
+│   │   ├── auth/                    # OIDC client, server-side session, bearer JWT
+│   │   ├── services/                # Domain: users, organizations, roles, registry,
+│   │   │                            #   access, audit, outbox, dashboard
+│   │   ├── idp/                     # IdentityProviderAdapter + KeycloakAdapter
+│   │   └── worker/                  # Outbox worker (provision/disable/rotate/webhooks)
+│   ├── shared/
+│   │   ├── contracts/               # DTOs, enums, event schemas
+│   │   └── policy/                  # Pure policy: lifecycle, access, escalation, URL (unit-tested)
+│   ├── components/                  # TEE-branded UI (shadcn/ui загвар)
+│   └── instrumentation.ts           # Worker-ийг server start үед эхлүүлнэ
+├── scripts/                         # db:migrate, db:seed CLI (tsx)
+├── e2e/                             # Playwright E2E (UI + API, бодит токен)
+├── public/brand/                    # TEE лого (tee.education-ээс)
+├── infrastructure/keycloak/
+│   ├── dev/realm-tee.json           # DEV-ONLY realm import (clients, dev users)
+│   └── themes/tee/                  # Branded login theme
+├── compose.yaml                     # postgres, keycloak, keycloak-db
 ├── .env.example
-├── compose.yaml
-├── pnpm-workspace.yaml
-├── turbo.json
 └── README.md
 ```
 
@@ -318,11 +308,11 @@ Service code болон permission namespace тусдаа байж болно (M
 | `audit_logs` | id, actor_id, action, target_type, target_id, result, request_id, created_at |
 | `webhook_subscriptions` | id, service_id, endpoint, secret_ref, status |
 
-UUID PK, FK constraints, UTC timestamps, tenant-aware indexes ашиглана. Nullable scope дээрх uniqueness-ийг PostgreSQL partial unique index эсвэл тохирох constraint-аар баталгаажуулна. Нууц үг, client secret plaintext, access/refresh token-ийг audit log-д хадгалахгүй. Keycloak database-г Prisma migration-д оруулахгүй.
+UUID PK, FK constraints, UTC timestamps, tenant-aware indexes ашиглана. Nullable scope дээрх uniqueness-ийг PostgreSQL partial unique index эсвэл тохирох constraint-аар баталгаажуулна. Нууц үг, client secret plaintext, access/refresh token-ийг audit log-д хадгалахгүй. Keycloak database-г Sequelize migration-д оруулахгүй. Нэмэлт: `web_sessions` (server-side session; cookie-д зөвхөн random handle, DB-д түүний SHA-256 болон AES-256-GCM-ээр шифрлэсэн token).
 
 ## 9. API specification (proposed)
 
-Base: `https://api.tee.education/v1`. JSON REST, OpenAPI, pagination, correlation ID, validated DTOs. User API-д Bearer access token эсвэл BFF session; internal integrations-д тусдаа service identity.
+Base: `https://<sso-web>/api/v1` (monolith дотор; хүсвэл `api.tee.education`-ийг reverse proxy-оор `/api/v1` руу чиглүүлнэ). JSON REST, pagination, correlation ID (`x-request-id`), zod-оор validated DTOs. User API-д Bearer access token (`aud=tee-platform-api`, `azp` allowlist эсвэл ACTIVE бүртгэлтэй client) эсвэл same-origin BFF session cookie; `/internal/*`-д зөвхөн бүртгэлтэй service-ийн client-credentials token.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -505,44 +495,40 @@ Events: `user.created.v1`, `user.suspended.v1`, `membership.updated.v1`, `role.a
 
 Prerequisites: Node.js LTS (сонгосон supported version-ийг pin хийх), pnpm, Docker + Compose, Git. Keycloak/PostgreSQL/Moodle-ийн supported хувилбаруудыг compatibility test хийсний дараа pin хийнэ.
 
-```dotenv
-# .env.example (proposed, no actual secrets)
-NODE_ENV=development
-PORT=4000
-DATABASE_URL=postgresql://tee:CHANGE_ME@localhost:5432/tee_platform
-REDIS_URL=redis://localhost:6379
-TEE_ISSUER=http://localhost:8080/realms/tee
-TEE_API_URL=http://localhost:4000/v1
-TEE_CLIENT_ID=tee-portal
-TEE_CLIENT_SECRET=
-TEE_REDIRECT_URI=http://localhost:3000/auth/callback
-KEYCLOAK_ADMIN_BASE_URL=http://localhost:8080
-KEYCLOAK_REALM=tee
-KEYCLOAK_ADMIN_CLIENT_ID=tee-provisioner
-KEYCLOAK_ADMIN_CLIENT_SECRET=
-MOODLE_BASE_URL=
-MOODLE_API_TOKEN=
-SESSION_SECRET=
-```
-
-Энэ нь host дээр app ажиллуулах dev жишээ; container хоорондын hostname болон browser-visible issuer-ийг Compose-д зөв тааруулна. Production-д HTTPS issuer, Vault/secret manager, restricted database accounts, trusted reverse proxy configuration, separate staging/prod realm болон credentials ашиглана.
-
-Төслийн scaffold, compose болон package scripts бэлэн болсны дараа дараах command contract үйлчилнэ:
+Бүх тохиргоо [.env.example](.env.example)-д байна (гол утгууд: `APP_URL`, `DATABASE_URL`, `TEE_ISSUER`, `TEE_CLIENT_ID=tee-web`, `TEE_CLIENT_SECRET`, `TEE_API_AUDIENCE`, `SESSION_SECRET`, `KEYCLOAK_ADMIN_*`, `SERVICE_DOMAIN_ALLOWLIST`). `DEV-ONLY` гэж тэмдэглэсэн secret-үүд нь зөвхөн [dev realm](infrastructure/keycloak/dev/realm-tee.json)-тэй таарах local утга. Production-д HTTPS issuer, Vault/secret manager, restricted database accounts, trusted reverse proxy, тусдаа staging/prod realm болон credentials ашиглана; `ALLOW_INSECURE_LOCALHOST_REDIRECTS=true` бол production-д app эхлэхээс татгалзана.
 
 ```bash
 pnpm install
 cp .env.example .env
-# .env-д local-only secrets болон шаардлагатай тохиргоо оруулах
-docker compose up -d postgres keycloak redis
-pnpm db:migrate
-pnpm db:seed
-pnpm dev
-pnpm lint
-pnpm test
+# .env-д SESSION_SECRET (openssl rand -base64 48) болон KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD оруулна
+docker compose up -d          # postgres:5433, keycloak:8080 (+ realm import, branded theme)
+pnpm db:migrate               # Sequelize/Umzug migrations
+pnpm db:seed                  # permissions, roles, DRAFT services (+ dev org/users, NODE_ENV!=production)
+pnpm dev                      # http://localhost:3000 (portal, /admin, /api/v1, worker)
+pnpm lint && pnpm typecheck
+pnpm test                     # unit (policy)
+pnpm test:e2e                 # Playwright: бодит Keycloak + Postgres дээр
 pnpm build
 ```
 
-Эдгээр command одоогийн README дээр дангаар ажиллахгүй; хөгжүүлэлтээр scripts, Compose, realm bootstrap, migrations үүсгэнэ. `db:seed` нь default roles/permissions болон dev test data л үүсгэнэ; production admin password hardcode хийхгүй.
+Dev хэрэглэгчид (зөвхөн local realm): `admin@tee.local` / `DevOnly-Admin-2026!` (platform-admin), `teacher@tee.local` / `DevOnly-Teacher-2026!`, `student@tee.local` / `DevOnly-Student-2026!`. Тэдний `sub`-ийг realm-д тогтмол өгсөн тул seed нь `(issuer, sub)`-аар холбоно. `db:seed` нь production admin password үүсгэхгүй.
+
+Realm import нь зөвхөн анх realm үүсэх үед ажиллана; `realm-tee.json`-ийг өөрчилсөн бол `docker compose rm -sf keycloak keycloak-db && docker volume rm tee-education_identity-db && docker compose up -d`.
+
+### 13.1 Хэрэгжилтийн төлөв (v0.2)
+
+| Хэсэг | Төлөв |
+|---|---|
+| OIDC login/callback/logout (PKCE S256, state, nonce), server-side session, refresh, back-channel logout | ✅ (E2E) |
+| Users: JIT `(iss, sub)` холболт, admin шууд бүртгэх (Keycloak хэрэглэгч + түр нууц үг, анх нэвтрэхэд солих), verified-email linking, suspend + session revoke | ✅ |
+| Organizations, membership; RBAC (platform/org scope), permission matrix, escalation guard | ✅ (unit + E2E) |
+| Service Registry: create → provision (Keycloak) → activate → disable → archive, idempotency key, outbox + retry/backoff | ✅ (E2E) |
+| `/api/v1` (README §9), `/internal/access/check` бодит client-credentials токентой | ✅ (E2E) |
+| Audit (append-only, DB trigger, redaction) | ✅ |
+| Signed webhook delivery (HMAC, at-least-once) | ⚠️ worker-т бий; subscription удирдах API/UI хийгдээгүй |
+| Secret rotation | ⚠️ Keycloak дээр шинэчилнэ; шинэ secret-ийг оператор Keycloak console-оос авна (нэг удаагийн secure delivery хийгдээгүй) |
+| Moodle adapter, enrollment sync, `/admin/integrations/moodle/sync` | ❌ Phase 5. MOODLE төрлийн service-ийг disable хийхэд local session хаагдахгүй тул санаатайгаар ERROR болно |
+| Admin MFA шаардлага, rate limiting, i18n (EN), OpenAPI spec, SDK | ❌ Phase 6–7 |
 
 Production deployment: CI lint/test/build → immutable images → staging → migration backup → deploy → health/smoke tests → rollback plan. Reverse proxy HTTPS, DB backup/restore drills, Keycloak key rotation, audit retention, monitoring, error alerting. DNS A/AAAA/CNAME болон TLS provisioning тусдаа.
 

@@ -1,0 +1,33 @@
+{
+  "skills": {
+    "keycloak-administration": {
+      "commit": "0e2ebaea024ad494bfd39cba73effa61a9c978cf",
+      "computedHash": "93d3833a697378dabe592b352ec366cc69396f930a69e80acb11f0dcf519d52c",
+      "skillPath": "skills/keycloak-administration/SKILL.md",
+      "source": "DauQuangThanh/hanoi-rainbow",
+      "sourceType": "github"
+    },
+    "nestjs-best-practices": {
+      "commit": "3986e0cede33958e000f959031cbee0cd83c2941",
+      "computedHash": "15dfabf74412bab8e6232cbe111b56048aac496d2f151a08995f305475d82fad",
+      "skillPath": "skills/nestjs-best-practices/SKILL.md",
+      "source": "Kadajett/agent-nestjs-skills",
+      "sourceType": "github"
+    },
+    "nextjs-shadcn": {
+      "commit": "b374ba5594593f2e67824792382ac343f95a8363",
+      "computedHash": "1bf8842bbe489c8da37122b24d03bc7b033ef1c7a1b9c793dbb02f1d1bb2093a",
+      "skillPath": "skills/nextjs-shadcn/SKILL.md",
+      "source": "laguagu/claude-code-nextjs-skills",
+      "sourceType": "github"
+    },
+    "sequelize": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "0182b3ec242d2eea5a5fa2d1e43e296cbed12df32f183be4e94a50a531d76b90",
+      "skillPath": "sequelize/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

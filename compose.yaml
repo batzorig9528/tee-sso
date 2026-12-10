@@ -1,0 +1,65 @@
+# Local development infrastructure. The web app runs on the host with `pnpm dev`, so the browser-visible issuer is http://localhost:8080/realms/tee
+# for both the browser and the server.
+name: tee-education
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: tee_platform
+      POSTGRES_USER: tee
+      POSTGRES_PASSWORD: ${PLATFORM_DB_PASSWORD:?set PLATFORM_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${PLATFORM_DB_PORT:-5433}:5432"
+    volumes:
+      - platform-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tee -d tee_platform"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Identity DB is a separate instance with separate credentials (README §3, §8).
+  keycloak-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+    volumes:
+      - identity-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: http://localhost:8080
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:?set KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8080:8080"
+    extra_hosts:
+      # Lets Keycloak reach the host app for back-channel logout
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infrastructure/keycloak/dev:/opt/keycloak/data/import:ro
+      - ./infrastructure/keycloak/themes/tee:/opt/keycloak/themes/tee:ro
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+
+
+volumes:
+  platform-db:
+  identity-db:

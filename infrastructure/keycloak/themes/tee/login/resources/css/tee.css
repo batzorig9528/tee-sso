@@ -1,0 +1,58 @@
+/* TEE Education login theme — brand colours from the main tee.education site. */
+:root {
+  --tee-yellow: #F4B400;
+  --tee-yellow-dark: #e0a800;
+  --tee-blue: #4285F4;
+  --tee-green: #0F9D38;
+  --tee-red: #EA4335;
+  --tee-ink: #111827;
+  --pf-v5-global--primary-color--100: var(--tee-yellow);
+  --pf-v5-global--primary-color--200: var(--tee-yellow-dark);
+  --pf-v5-global--link--Color: #1a5fd0;
+  --pf-v5-global--link--Color--hover: var(--tee-blue);
+  --pf-v5-global--FontFamily--text: "Noto Sans", system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: "Noto Sans", system-ui, sans-serif;
+}
+
+.pf-v5-c-login,
+body {
+  background:
+    radial-gradient(60rem 30rem at 110% -10%, rgba(244, 180, 0, 0.18), transparent 60%),
+    radial-gradient(40rem 24rem at -10% 110%, rgba(66, 133, 244, 0.12), transparent 60%),
+    #fafafa !important;
+}
+
+/* Replace the realm name text with the TEE logo */
+#kc-header-wrapper,
+.pf-v5-c-login__header .pf-v5-c-brand,
+.pf-v5-c-login__main-header-desc ~ #kc-header-wrapper {
+  font-size: 0 !important;
+  color: transparent !important;
+  background: url("../img/tee-logo.png") center / contain no-repeat;
+  min-height: 96px;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto 1rem;
+}
+
+.pf-v5-c-login__main {
+  border-top: 4px solid var(--tee-yellow);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(17, 24, 39, 0.10);
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background-color: var(--tee-yellow);
+  color: var(--tee-ink);
+  font-weight: 600;
+  border-radius: 10px;
+}
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background-color: var(--tee-yellow-dark);
+  color: var(--tee-ink);
+}
+
+.pf-v5-c-form-control:focus-within {
+  --pf-v5-c-form-control--after--BorderBottomColor: var(--tee-yellow);
+}

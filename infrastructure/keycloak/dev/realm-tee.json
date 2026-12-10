@@ -1,0 +1,164 @@
+{
+  "realm": "tee",
+  "displayName": "TEE Education",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "loginTheme": "tee",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "mn",
+    "en"
+  ],
+  "defaultLocale": "mn",
+  "passwordPolicy": "length(12) and notUsername and notEmail",
+  "clients": [
+    {
+      "clientId": "tee-web",
+      "name": "TEE SSO Web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-web-secret-change-me",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "redirectUris": [
+        "http://localhost:3000/auth/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "rootUrl": "http://localhost:3000",
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.url": "http://host.docker.internal:3000/auth/backchannel-logout"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "basic",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ],
+      "protocolMappers": [
+        {
+          "name": "tee-platform-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "tee-platform-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "tee-provisioner",
+      "name": "TEE Service Registry provisioner",
+      "description": "Service account used by the worker to manage OIDC clients. Least privilege: client management only.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-provisioner-secret-change-me",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-tee-provisioner",
+      "enabled": true,
+      "serviceAccountClientId": "tee-provisioner",
+      "clientRoles": {
+        "realm-management": [
+          "manage-clients",
+          "view-clients",
+          "query-clients",
+          "manage-users",
+          "view-users"
+        ]
+      }
+    },
+    {
+      "id": "6f1c9a52-6b7e-4f0e-9a0b-0d5e8a1b2c01",
+      "username": "admin@tee.local",
+      "email": "admin@tee.local",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Admin",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-Admin-2026!",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "6f1c9a52-6b7e-4f0e-9a0b-0d5e8a1b2c02",
+      "username": "teacher@tee.local",
+      "email": "teacher@tee.local",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Teacher",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-Teacher-2026!",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "6f1c9a52-6b7e-4f0e-9a0b-0d5e8a1b2c03",
+      "username": "student@tee.local",
+      "email": "student@tee.local",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Student",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-Student-2026!",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
